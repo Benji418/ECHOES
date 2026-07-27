@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ECHOES V4.0 - Monde Ouvert Léger</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  
+  :root {
+    --bg-dark: #0a0808;
+    --bg-panel: rgba(10, 5, 5, 0.92);
+    --accent: #d4a574;
+    --accent-dim: rgba(212, 165, 116, 0.4);
+    --text: #f0e0c0;
+    --text-dim: #a08060;
+    --success: #4a8a4a;
+    --danger: #d44040;
+    --shadow: #9370DB;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  body { width: 100vw; height: 100vh; overflow: hidden; background: var(--bg-dark); font-family: 'Courier New', monospace; color: var(--text); touch-action: none; }
+  #game-wrapper { position: relative; width: 100%; height: 100%; background: #1a1410; }
+  #game { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  
+  #ui-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+  .pointer-events-auto { pointer-events: auto; }
+  
+  /* ÉCRAN TITRE */
+  #title-screen {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: linear-gradient(to bottom, #0f0c15 0%, #1a1410 100%);
+    z-index: 100;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    transition: opacity 1.5s ease-out, visibility 1.5s;
+    overflow: hidden;
+  }
+  #title-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  
+  .rain-bg {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="1" height="10" fill="rgba(136, 204, 255, 0.1)"/></svg>');
+    animation: rain-fall 0.8s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes rain-fall { from { background-position: 0 0; } to { background-position: 10px 100px; } }
+
+  .game-title {
+    font-family: 'Press Start 2P', cursive;
+    font-size: clamp(32px, 8vw, 64px);
+    color: var(--accent);
+    letter-spacing: 8px;
+    text-shadow: 0 0 10px rgba(212, 165, 116, 0.5), 4px 4px 0px #000;
+    margin-bottom: 20px;
+    animation: title-breathe 4s ease-in-out infinite;
+    text-align: center;
+  }
+  @keyframes title-breathe {
+    0%, 100% { transform: scale(1); text-shadow: 0 0 10px rgba(212, 165, 116, 0.5), 4px 4px 0px #000; }
+    50% { transform: scale(1.02); text-shadow: 0 0 20px rgba(212, 165, 116, 0.8), 4px 4px 0px #000; }
+  }
+
+  .tagline {
+    font-size: clamp(10px, 3vw, 14px);
+    color: var(--text-dim);
+    font-style: italic;
+    text-align: center;
+    max-width: 80%;
+    margin-bottom: 60px;
+    opacity: 0;
+    animation: fade-in 2s ease-out 1s forwards;
+    line-height: 1.6;
+  }
+  @keyframes fade-in { to { opacity: 1; } }
+
+  .main-menu {
+    list-style: none;
+    display: flex; flex-direction: column; gap: 16px;
+    opacity: 0;
+    animation: fade-in 2s ease-out 2s forwards;
+  }
+  .menu-item {
+    font-family: 'Press Start 2P', cursive;
+    font-size: 14px;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 12px 24px;
+    border: 2px solid transparent;
+    transition: all 0.2s;
+    text-align: center;
+    position: relative;
+  }
+  .menu-item:hover {
+    color: var(--accent);
+    border-color: var(--accent-dim);
+    background: rgba(212, 165, 116, 0.1);
+    transform: translateX(5px);
+  }
+  .menu-item::before { content: '▶'; position: absolute; left: -20px; opacity: 0; transition: opacity 0.2s; }
+  .menu-item:hover::before { opacity: 1; }
+
+  /* INTRO */
+  #intro-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.95); z-index: 90;
+    display: none; justify-content: center; align-items: center;
+    padding: 40px; text-align: center;
+  }
+  #intro-overlay.active { display: flex; animation: fade-in 1s; }
+  .intro-text { font-size: clamp(14px, 4vw, 18px); line-height: 1.8; color: var(--text); max-width: 600px; font-style: italic; }
+  .intro-skip { margin-top: 40px; font-size: 10px; color: var(--text-dim); letter-spacing: 2px; animation: blink 1.5s infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+
+  /* HUD DU JEU */
+  #location-bar {
+    position: absolute; top: 10px; left: 10px; right: 120px;
+    background: var(--bg-panel); border: 1px solid var(--accent-dim);
+    padding: 8px 12px; border-radius: 4px; opacity: 0; transition: opacity 1s;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #location-bar.visible { opacity: 1; }
+  #location-name { color: var(--accent); font-size: 10px; letter-spacing: 2px; font-weight: bold; }
+  #time-display { color: var(--text-dim); font-size: 10px; letter-spacing: 1px; }
+
+  #status-panel {
+    position: absolute; top: 50px; left: 10px; width: 180px;
+    background: var(--bg-panel); border: 1px solid var(--accent-dim);
+    padding: 8px; border-radius: 4px; opacity: 0; transition: opacity 1s;
+  }
+  #status-panel.visible { opacity: 1; }
+  .meter { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .meter-label { font-size: 8px; color: var(--text-dim); width: 55px; letter-spacing: 1px; }
+  .meter-bg { flex: 1; height: 5px; background: rgba(26, 10, 10, 0.6); border: 1px solid rgba(74, 40, 24, 0.5); border-radius: 2px; overflow: hidden; }
+  .meter-fill { height: 100%; transition: width 0.5s ease-out; }
+  .fill-trust { background: linear-gradient(90deg, #2a6a2a, var(--success)); }
+  .fill-tension { background: linear-gradient(90deg, #8a2020, var(--danger)); }
+
+  /* MINI-CARTE */
+  #minimap {
+    position: absolute; top: 10px; right: 10px;
+    width: 100px; height: 100px;
+    background: var(--bg-panel); border: 1px solid var(--accent-dim);
+    border-radius: 4px; opacity: 0; transition: opacity 1s;
+    pointer-events: auto; cursor: pointer;
+  }
+  #minimap.visible { opacity: 1; }
+  #minimap-canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+
+  #dialogue-box {
+    position: absolute; bottom: 130px; left: 10px; right: 10px;
+    background: var(--bg-panel); border: 1px solid var(--accent-dim);
+    padding: 12px; border-radius: 4px; display: none;
+  }
+  #dialogue-box.active { display: block; }
+  #npc-name { color: var(--accent); font-size: 11px; letter-spacing: 2px; margin-bottom: 6px; font-weight: bold; }
+  #dialogue-text { color: var(--text); font-size: 13px; line-height: 1.5; margin-bottom: 10px; min-height: 40px; font-style: italic; }
+  #choices { display: flex; flex-direction: column; gap: 6px; }
+  .choice-btn {
+    background: rgba(40, 15, 15, 0.7); border: 1px solid rgba(138, 64, 64, 0.6);
+    color: var(--text); padding: 8px 10px; font-family: inherit; font-size: 11px;
+    text-align: left; cursor: pointer; border-radius: 3px; transition: all 0.15s;
+  }
+  .choice-btn:active { background: rgba(138, 64, 64, 0.5); transform: translateX(4px); }
+  .choice-btn.unlocked { border-color: var(--success); background: rgba(74, 138, 74, 0.15); }
+  .tag { display: inline-block; padding: 2px 5px; font-size: 8px; font-weight: bold; letter-spacing: 1px; margin-right: 6px; border: 1px solid currentColor; border-radius: 2px; }
+  .tag-empathy { color: #4ad44a; border-color: #4ad44a; }
+  .tag-logic { color: #4a9ad4; border-color: #4a9ad4; }
+  .tag-shadow { color: var(--accent); border-color: var(--accent); }
+
+  #feedback-flash {
+    position: absolute; top: 35%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 12px; font-weight: bold; letter-spacing: 2px; padding: 10px 16px;
+    background: rgba(0,0,0,0.95); border: 1px solid #fff; opacity: 0;
+    transition: opacity 0.3s; pointer-events: none; z-index: 100; text-align: center; border-radius: 4px; max-width: 85%;
+  }
+
+  #controls {
+    position: absolute; bottom: 20px; left: 0; right: 0;
+    display: flex; justify-content: space-between; padding: 0 20px;
+  }
+  .ctrl-btn {
+    width: 60px; height: 60px; border-radius: 50%;
+    border: 2px solid var(--accent-dim); background: transparent;
+    color: var(--accent); font-size: 20px; font-weight: bold;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .ctrl-btn:active { background: rgba(212, 165, 116, 0.2); transform: scale(0.95); }
+  #btn-a { margin-bottom: 40px; }
+  #btn-a::after { content: 'A'; }
+  #btn-b::after { content: 'B'; }
+  
+  #mode-indicator {
+    position: absolute; bottom: 90px; right: 20px;
+    background: var(--bg-panel); padding: 4px 8px;
+    border: 1px solid var(--accent-dim); font-size: 9px;
+    letter-spacing: 2px; color: var(--accent); border-radius: 3px;
+    opacity: 0; transition: opacity 1s;
+  }
+  #mode-indicator.visible { opacity: 1; }
+  .observer-mode { color: #88ccff !important; border-color: rgba(136, 204, 255, 0.5) !important; }
+
+  #notebook-btn {
+    position: absolute; bottom: 90px; left: 20px;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--bg-panel); border: 1px solid var(--accent-dim);
+    color: var(--accent); font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 1s;
+  }
+  #notebook-btn.visible { opacity: 1; }
+
+  #interaction-hint {
+    position: absolute; bottom: 170px; left: 50%; transform: translateX(-50%);
+    background: var(--bg-panel); border: 1px solid var(--accent-dim);
+    padding: 6px 14px; font-size: 11px; color: var(--accent);
+    letter-spacing: 2px; opacity: 0; transition: opacity 0.3s;
+    pointer-events: none; border-radius: 3px;
+  }
+  #interaction-hint.visible { opacity: 1; }
+
+  /* CARNET */
+  #notebook-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(4px);
+    z-index: 50; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+    display: flex; justify-content: center; align-items: center;
+  }
+  #notebook-overlay.active { pointer-events: auto; opacity: 1; }
+  #notebook {
+    width: 90%; max-width: 450px; height: 80%; max-height: 600px;
+    background: linear-gradient(135deg, #d4b88a 0%, #c4a878 100%);
+    border: 2px solid #6a4a28; border-radius: 4px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    display: flex; flex-direction: column; overflow: hidden;
+    font-family: 'Georgia', serif; color: #3a2818;
+  }
+  .nb-header {
+    padding: 12px 16px; border-bottom: 1px solid rgba(106, 74, 40, 0.6);
+    background: rgba(106, 74, 40, 0.15); display: flex; justify-content: space-between; align-items: center;
+  }
+  .nb-title { font-size: 14px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+  .nb-close { width: 28px; height: 28px; background: rgba(106, 74, 40, 0.3); border: 1px solid #6a4a28; border-radius: 50%; color: #3a2818; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .nb-tabs { display: flex; border-bottom: 1px solid rgba(106, 74, 40, 0.6); background: rgba(106, 74, 40, 0.08); }
+  .nb-tab { flex: 1; padding: 10px 4px; font-family: inherit; font-size: 9px; letter-spacing: 1px; color: #6a4a28; background: transparent; border: none; border-bottom: 2px solid transparent; cursor: pointer; font-weight: bold; }
+  .nb-tab.active { color: #3a2818; border-bottom-color: #3a2818; background: rgba(106, 74, 40, 0.1); }
+  .nb-content { flex: 1; overflow-y: auto; padding: 14px; }
+  .nb-panel { display: none; }
+  .nb-panel.active { display: block; }
+  .nb-item {
+    background: rgba(255, 250, 240, 0.6); border: 1px solid rgba(106, 74, 40, 0.4);
+    border-left: 3px solid #d4a540; padding: 8px; margin-bottom: 8px; border-radius: 2px;
+  }
+  .nb-item.checked { border-left-color: var(--success); background: rgba(74, 138, 74, 0.1); }
+  .nb-item-title { font-weight: bold; font-size: 11px; margin-bottom: 2px; }
+  .nb-item-desc { font-size: 10px; font-style: italic; color: #5a3a20; }
+  .nb-checkbox { width: 14px; height: 14px; border: 1px solid #6a4a28; display: inline-flex; align-items: center; justify-content: center; margin-right: 8px; font-size: 10px; color: var(--success); vertical-align: middle; cursor: pointer; }
+  .nb-hint {
+    margin-top: 10px; padding: 8px; background: rgba(212, 165, 116, 0.2);
+    border: 1px solid var(--accent); border-radius: 2px; text-align: center;
+    font-size: 9px; letter-spacing: 1px; display: none;
+  }
+  .nb-hint.visible { display: block; }
+
+  /* TRANSITION */
+  #transition-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: #000; z-index: 80; opacity: 0; pointer-events: none;
+    transition: opacity 0.5s;
+  }
+  #transition-overlay.active { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- ÉCRAN TITRE -->
+<div id="title-screen">
+  <div class="rain-bg"></div>
+  <h1 class="game-title">ECHOES</h1>
+  <p class="tagline">"La vérité ne gagne pas parce qu'elle est la vérité.<br>Elle gagne parce que quelqu'un trouve enfin la force de la regarder en face."</p>
+  <ul class="main-menu">
+    <li class="menu-item" onclick="startGame()">NOUVELLE PARTIE</li>
+    <li class="menu-item" style="opacity: 0.5; cursor: not-allowed;">CONTINUER</li>
+    <li class="menu-item" style="opacity: 0.5; cursor: not-allowed;">PARAMÈTRES</li>
+  </ul>
+</div>
+
+<!-- INTRO -->
+<div id="intro-overlay">
+  <div>
+    <div class="intro-text" id="typewriter-text"></div>
+    <div class="intro-skip">[APPUYEZ SUR A POUR CONTINUER]</div>
+  </div>
+</div>
+
+<div id="game-wrapper">
+  <canvas id="game"></canvas>
+  <div id="ui-overlay">
+    <button id="notebook-btn" class="pointer-events-auto">📓</button>
+    
+    <div id="location-bar">
+      <span id="location-name">RUE PRINCIPALE</span>
+      <span id="time-display">18:00</span>
+    </div>
+
+    <div id="minimap" class="pointer-events-auto">
+      <canvas id="minimap-canvas" width="100" height="100"></canvas>
+    </div>
+    
+    <div id="status-panel">
+      <div style="color:var(--accent); font-size:9px; letter-spacing:2px; margin-bottom:4px;" id="status-name">AUCUN</div>
+      <div class="meter">
+        <span class="meter-label">CONFIANCE</span>
+        <div class="meter-bg"><div class="meter-fill fill-trust" id="trust-bar" style="width:0%"></div></div>
+      </div>
+      <div class="meter">
+        <span class="meter-label">TENSION</span>
+        <div class="meter-bg"><div class="meter-fill fill-tension" id="tension-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div id="mode-indicator">NORMAL</div>
+    <div id="feedback-flash"></div>
+    <div id="interaction-hint"></div>
+
+    <div id="dialogue-box">
+      <div id="npc-name"></div>
+      <div id="dialogue-text"></div>
+      <div id="choices"></div>
+    </div>
+
+    <div id="controls" class="pointer-events-auto">
+      <button class="ctrl-btn" id="btn-b"></button>
+      <button class="ctrl-btn" id="btn-a"></button>
+    </div>
+
+    <div id="transition-overlay"></div>
+  </div>
+
+  <!-- CARNET -->
+  <div id="notebook-overlay">
+    <div id="notebook">
+      <div class="nb-header">
+        <div class="nb-title">📓 Carnet</div>
+        <button class="nb-close" id="nb-close">✕</button>
+      </div>
+      <div class="nb-tabs">
+        <button class="nb-tab active" data-tab="indices">🔍 Indices</button>
+        <button class="nb-tab" data-tab="questions">❓ Questions</button>
+        <button class="nb-tab" data-tab="hypotheses">💭 Hypothèses</button>
+      </div>
+      <div class="nb-content">
+        <div class="nb-panel active" id="panel-indices">
+          <div class="nb-item" id="idx-cup" onclick="notebook.toggleIndice('cup')">
+            <span class="nb-checkbox" id="chk-cup"></span>
+            <span class="nb-item-title">☕ Tasse brisée</span>
+            <div class="nb-item-desc">Café froid, à peine touché. Signe de stress intense.</div>
+          </div>
+          <div class="nb-item" id="idx-letter" onclick="notebook.toggleIndice('letter')" style="display:none;">
+            <span class="nb-checkbox" id="chk-letter"></span>
+            <span class="nb-item-title">✉️ Lettre cachée</span>
+            <div class="nb-item-desc">Trouvée sous le matelas d'Emma. "Je ne peux plus..."</div>
+          </div>
+          <div class="nb-item" id="idx-phone" onclick="notebook.toggleIndice('phone')" style="display:none;">
+            <span class="nb-checkbox" id="chk-phone"></span>
+            <span class="nb-item-title">📱 Message anonyme</span>
+            <div class="nb-item-desc">Reçu ce matin. Source inconnue.</div>
+          </div>
+          <div class="nb-item" id="idx-ticket" onclick="notebook.toggleIndice('ticket')" style="display:none;">
+            <span class="nb-checkbox" id="chk-ticket"></span>
+            <span class="nb-item-title">🎫 Ticket de train</span>
+            <div class="nb-item-desc">Aller simple pour demain. Destination effacée.</div>
+          </div>
+        </div>
+        <div class="nb-panel" id="panel-questions">
+          <div class="nb-item" id="q-stressed" style="display:none;">
+            <span class="nb-item-title">Emma était-elle stressée ce matin ?</span>
+            <div style="margin-top:6px; display:flex; gap:8px;">
+              <button class="choice-btn" style="flex:1; text-align:center;" onclick="notebook.answerQuestion('q-stressed', true)">Oui</button>
+              <button class="choice-btn" style="flex:1; text-align:center;" onclick="notebook.answerQuestion('q-stressed', false)">Non</button>
+            </div>
+          </div>
+        </div>
+        <div class="nb-panel" id="panel-hypotheses">
+          <div class="nb-item" id="hyp-nora" style="display:none; border-left-color: var(--shadow);">
+            <span class="nb-checkbox" id="chk-hyp-nora" onclick="notebook.validateHypothesis('hyp-nora')"></span>
+            <span class="nb-item-title">Nora sait plus qu'elle ne le dit</span>
+            <div class="nb-item-desc">Valider pour débloquer un dialogue.</div>
+          </div>
+          <div class="nb-hint" id="final-hint">⚡ CONFRONTATION FINALE DISPONIBLE</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// ECHOES V4.0 - MONDE OUVERT LÉGER
+// ============================================================
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  ctx.imageSmoothingEnabled = false;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- 1. AUDIO ---
+class AudioEngine {
+  constructor() { this.initialized = false; }
+  init() {
+    if (this.initialized) return;
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.5;
+      this.masterGain.connect(this.ctx.destination);
+      this.ambientGain = this.ctx.createGain();
+      this.ambientGain.gain.value = 0.3;
+      this.ambientGain.connect(this.masterGain);
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = 0.6;
+      this.sfxGain.connect(this.masterGain);
+      this.initialized = true;
+      this.startRain();
+      this.startPiano();
+    } catch(e) {}
+  }
+  startRain() {
+    const bufferSize = 2 * this.ctx.sampleRate;
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1;
+    const rain = this.ctx.createBufferSource();
+    rain.buffer = noiseBuffer; rain.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 600;
+    const gain = this.ctx.createGain(); gain.gain.value = 0.15;
+    rain.connect(filter); filter.connect(gain); gain.connect(this.ambientGain);
+    rain.start();
+  }
+  startPiano() {
+    const notes = [261.63, 293.66, 329.63, 392.00, 440.00];
+    setInterval(() => {
+      if (Math.random() > 0.6 && this.initialized) this.playNote(notes[Math.floor(Math.random() * notes.length)]);
+    }, 4000);
+  }
+  playNote(freq) {
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine'; osc.frequency.value = freq;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0, this.ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.08, this.ctx.currentTime + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 2.5);
+    osc.connect(gain); gain.connect(this.ambientGain);
+    osc.start(); osc.stop(this.ctx.currentTime + 2.5);
+  }
+  playSfx(type) {
+    if (!this.initialized) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    if (type === 'click') {
+      osc.type = 'sine'; osc.frequency.value = 800;
+      gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+    } else if (type === 'unlock') {
+      osc.type = 'sine'; osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(800, this.ctx.currentTime + 0.2);
+      gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.3);
+    } else if (type === 'shadow') {
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(150, this.ctx.currentTime + 0.5);
+      gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.6);
+    } else if (type === 'door') {
+      osc.type = 'sine'; osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(100, this.ctx.currentTime + 0.3);
+      gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.4);
+    }
+    osc.connect(gain); gain.connect(this.sfxGain);
+    osc.start(); osc.stop(this.ctx.currentTime + 0.6);
+  }
+}
+const audio = new AudioEngine();
+
+// --- 2. MONDE : LIEUX & SCÈNES ---
+const SCENES = {
+  street: {
+    id: 'street',
+    name: 'RUE PRINCIPALE',
+    color: '#3a3a4a', // Couleur pour la minimap
+    bgColor: '#2a2a3a',
+    floorColor: '#5a5a6a',
+    exits: [
+      { x: 0.1, y: 0.5, target: 'cafe', label: '☕ CAFÉ' },
+      { x: 0.5, y: 0.1, target: 'emma_apt', label: '🏠 EMMA' },
+      { x: 0.9, y: 0.5, target: 'thomas_office', label: '🏢 THOMAS' },
+      { x: 0.5, y: 0.9, target: 'park', label: '🌳 PARC' }
+    ],
+    npcs: ['passerby'],
+    objects: [
+      { id: 'mailbox', x: 0.3, y: 0.3, icon: '📮', hint: 'Une boîte aux lettres. Quelque chose dépasse...' }
+    ],
+    hiddenObjects: [
+      { id: 'ticket', x: 0.3, y: 0.3, radius: 20, evidenceId: 'ticket', hint: 'Un ticket dépasse de la boîte...' }
+    ]
+  },
+  cafe: {
+    id: 'cafe',
+    name: 'CAFÉ "LE REFUGE"',
+    color: '#8a5a3a',
+    bgColor: '#2a1a10',
+    floorColor: '#6b4a2a',
+    exits: [
+      { x: 0.5, y: 0.95, target: 'street', label: '← RUE' }
+    ],
+    npcs: ['emma', 'thomas'],
+    objects: [
+      { id: 'cup', x: 0.45, y: 0.5, icon: '☕', hint: 'Tasse brisée, café froid.' },
+      { id: 'phone', x: 0.55, y: 0.5, icon: '📱', hint: 'Téléphone retourné.' }
+    ],
+    hiddenObjects: [
+      { id: 'napkin', x: 0.5, y: 0.55, radius: 15, evidenceId: 'cup', hint: 'Serviette froissée sous la table...' }
+    ]
+  },
+  emma_apt: {
+    id: 'emma_apt',
+    name: 'APPARTEMENT D\'EMMA',
+    color: '#7a5a8a',
+    bgColor: '#1a1020',
+    floorColor: '#4a3a5a',
+    exits: [
+      { x: 0.5, y: 0.95, target: 'street', label: '← RUE' }
+    ],
+    npcs: [],
+    objects: [
+      { id: 'bed', x: 0.3, y: 0.4, icon: '🛏️', hint: 'Lit défait. Elle n\'a pas dormi.' },
+      { id: 'photos', x: 0.7, y: 0.3, icon: '🖼️', hint: 'Photos retournées contre le mur.' }
+    ],
+    hiddenObjects: [
+      { id: 'letter', x: 0.3, y: 0.45, radius: 18, evidenceId: 'letter', hint: 'Une lettre est glissée sous le matelas...' }
+    ]
+  },
+  thomas_office: {
+    id: 'thomas_office',
+    name: 'BUREAU DE THOMAS',
+    color: '#5a6a8a',
+    bgColor: '#101a2a',
+    floorColor: '#3a4a5a',
+    exits: [
+      { x: 0.5, y: 0.95, target: 'street', label: '← RUE' }
+    ],
+    npcs: [],
+    objects: [
+      { id: 'desk', x: 0.5, y: 0.4, icon: '🖥️', hint: 'Bureau en désordre. Documents éparpillés.' },
+      { id: 'calendar', x: 0.8, y: 0.3, icon: '📅', hint: 'Un rendez-vous est encerclé en rouge : "19h00".' }
+    ],
+    hiddenObjects: []
+  },
+  park: {
+    id: 'park',
+    name: 'PARC MUNICIPAL',
+    color: '#4a7a4a',
+    bgColor: '#0a1a0a',
+    floorColor: '#3a5a3a',
+    exits: [
+      { x: 0.5, y: 0.05, target: 'street', label: '↑ RUE' }
+    ],
+    npcs: ['nora'],
+    objects: [
+      { id: 'bench', x: 0.5, y: 0.5, icon: '🪑', hint: 'Un banc. Des mégots et un papier froissé.' }
+    ],
+    hiddenObjects: []
+  }
+};
+
+// --- 3. PERSONNAGES ---
+const CHARACTERS = {
+  emma: {
+    name: 'EMMA', color: '#7a5a8a', x: 0, y: 0,
+    currentScene: 'cafe',
+    schedule: { 6: 'emma_apt', 9: 'street', 12: 'cafe', 18: 'cafe', 22: 'emma_apt' },
+    trust: 45, tension: 30,
+    emotion: { current: 'neutral', intensity: 0 },
+    hiddenShadow: {
+      id: 'spider', revealed: false, trigger: 'empathy_spider',
+      text: "Elle frissonne soudainement, regardant un coin du plafond. 'Désolée... c'est stupide. Mais il y a une araignée là-bas. Je... je ne supporte pas ça depuis que je suis petite.'",
+      effect: { trust: 15, tension: -20, emotion: 'relief', intensity: 40 }
+    },
+    dialogues: {
+      neutral: "Je... je ne sais pas. Je ne me souviens pas bien de ce matin.",
+      relief: "C'est stupide, je sais. Mais parfois, les petites peurs sont plus fortes que le reste."
+    }
+  },
+  thomas: {
+    name: 'THOMAS', color: '#5a6a8a', x: 0, y: 0,
+    currentScene: 'cafe',
+    schedule: { 6: 'thomas_office', 9: 'thomas_office', 12: 'cafe', 18: 'cafe', 22: 'thomas_office' },
+    trust: 55, tension: 25,
+    emotion: { current: 'neutral', intensity: 0 },
+    hiddenShadow: {
+      id: 'insomnia', revealed: false, trigger: 'logic_insomnia',
+      text: "Tu... tu remarques ça ? (Il baisse les yeux, ses épaules s'affaissent) Oui. Je ne dors plus depuis des mois. Les cauchemars... Ce n'est pas à cause d'Emma. C'est à cause de moi. J'ai peur de tout perdre.",
+      effect: { trust: 20, tension: -15, emotion: 'shame', intensity: 80 }
+    },
+    dialogues: {
+      neutral: "Je vous l'ai dit, j'étais chez moi. Je ne me sens pas bien, c'est tout.",
+      shame: "Je... je ne voulais pas que tu saches. C'est pathétique, je sais.",
+      shadow_revealed: "Merci de ne pas me juger pour ça. Ça n'a rien à voir avec l'enquête, mais... ça me ronge."
+    }
+  },
+  nora: {
+    name: 'NORA', color: '#4a8a6a', x: 0, y: 0,
+    currentScene: 'park',
+    schedule: { 6: 'park', 12: 'street', 18: 'park', 22: 'emma_apt' },
+    trust: 60, tension: 20,
+    emotion: { current: 'neutral', intensity: 0 },
+    hiddenShadow: {
+      id: 'debt', revealed: false, trigger: 'logic_debt',
+      text: "(Elle serre son sac si fort que ses jointures blanchissent) Tu fouilles dans des choses qui ne te regardent pas. Mes dettes... c'est mon problème. Emma n'a rien à voir avec ça.",
+      effect: { trust: -10, tension: 40, emotion: 'anger', intensity: 70 }
+    },
+    dialogues: {
+      neutral: "Emma était si heureuse ce matin... Je ne comprends pas.",
+      anger: "QUI A OSÉ LUI FAIRE ÇA ?! (Sa voix monte, elle recule d'un pas)"
+    }
+  },
+  passerby: {
+    name: 'PASSANT', color: '#6a6a6a', x: 0, y: 0,
+    currentScene: 'street',
+    schedule: { 0: 'street' },
+    trust: 50, tension: 0,
+    emotion: { current: 'neutral', intensity: 0 },
+    hiddenShadow: null,
+    dialogues: {
+      neutral: "Désolé, je suis pressé. Je n'ai rien vu."
+    }
+  }
+};
+
+// --- 4. SYSTÈME DE NUAGE & CARNET ---
+class CloudSystem {
+  constructor() { this.clouds = []; }
+  addCloud(data) {
+    this.clouds.push({ ...data, x: data.x || 100, y: data.y || 100, opacity: 0, targetOpacity: data.isHidden ? 0.3 : 0.9, links: data.links || [] });
+  }
+  clear() { this.clouds = []; }
+  update() {
+    this.clouds.forEach(c => {
+      if (c.opacity < c.targetOpacity) c.opacity += 0.02;
+      c.y += Math.sin(Date.now() / 800 + c.x) * 0.15;
+    });
+  }
+  render(ctx) {
+    this.clouds.forEach(c => {
+      if (c.opacity <= 0.01) return;
+      ctx.globalAlpha = c.opacity;
+      ctx.fillStyle = c.color || '#2a2a3a';
+      ctx.strokeStyle = c.color ? '#fff' : '#888';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 18, 0, Math.PI * 2);
+      ctx.arc(c.x + 12, c.y - 4, 12, 0, Math.PI * 2);
+      ctx.arc(c.x - 12, c.y - 4, 12, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '10px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(c.icon || '💭', c.x, c.y + 4);
+      ctx.globalAlpha = 1;
+    });
+  }
+}
+
+const notebook = {
+  indices: { cup: false, letter: false, phone: false, ticket: false },
+  questions: { 'q-stressed': null },
+  hypotheses: { 'hyp-nora': false },
+  toggleIndice(id) {
+    this.indices[id] = !this.indices[id];
+    document.getElementById(`chk-${id}`).textContent = this.indices[id] ? '✓' : '';
+    document.getElementById(`idx-${id}`).classList.toggle('checked', this.indices[id]);
+    audio.playSfx('click');
+    if (id === 'cup' && this.indices.cup) {
+      setTimeout(() => {
+        document.getElementById('q-stressed').style.display = 'block';
+        showFlash("NOUVELLE QUESTION DÉBLOQUÉE", "flash-success");
+        audio.playSfx('unlock');
+      }, 500);
+    }
+  },
+  answerQuestion(qId, answer) {
+    this.questions[qId] = answer;
+    document.getElementById(qId).innerHTML = `<span class="nb-item-title">✅ Emma était-elle stressée ?</span><div style="margin-top:4px; color:var(--success); font-weight:bold;">Réponse : ${answer ? 'Oui' : 'Non'}</div>`;
+    audio.playSfx('unlock');
+    if (qId === 'q-stressed' && answer) {
+      setTimeout(() => {
+        document.getElementById('idx-phone').style.display = 'block';
+        document.getElementById('hyp-nora').style.display = 'block';
+        showFlash("LIEN ÉTABLI : Le message anonyme", "flash-shadow");
+        audio.playSfx('shadow');
+      }, 800);
+    }
+  },
+  validateHypothesis(id) {
+    if (this.hypotheses[id]) return;
+    this.hypotheses[id] = true;
+    document.getElementById(`chk-${id}`).textContent = '✓';
+    document.getElementById(`hyp-${id.split('-')[1]}`).classList.add('checked');
+    audio.playSfx('unlock');
+    showFlash("HYPOTHÈSE VALIDÉE", "flash-shadow");
+    if (Object.values(this.hypotheses).filter(v => v).length >= 1) {
+      document.getElementById('final-hint').classList.add('visible');
+    }
+  }
+};
+
+// --- 5. ÉTAT GLOBAL ---
+const gameState = {
+  dialogueActive: false,
+  observerMode: false,
+  notebookOpen: false,
+  currentNPC: null,
+  currentScene: 'street',
+  clouds: new CloudSystem(),
+  gameStarted: false,
+  introActive: false,
+  gameTime: 18 * 60, // 18h00 en minutes
+  transitioning: false
+};
+const clouds = gameState.clouds;
+const player = { x: 0, y: 0 };
+
+// --- 6. GESTION DU TEMPS & PNJ ---
+function updateGameTime() {
+  if (!gameState.gameStarted || gameState.introActive) return;
+  gameState.gameTime += 0.5; // 1 minute de jeu = 30 minutes dans le jeu
+  if (gameState.gameTime >= 24 * 60) gameState.gameTime = 0;
+  
+  const hours = Math.floor(gameState.gameTime / 60);
+  const minutes = Math.floor(gameState.gameTime % 60);
+  document.getElementById('time-display').textContent = 
+    `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+  
+  // Mettre à jour la position des PNJ selon leur emploi du temps
+  Object.values(CHARACTERS).forEach(npc => {
+    if (!npc.schedule) return;
+    const scheduleKeys = Object.keys(npc.schedule).map(Number).sort((a, b) => a - b);
+    let targetScene = npc.schedule[0];
+    for (const hour of scheduleKeys) {
+      if (hours >= hour) targetScene = npc.schedule[hour];
+    }
+    npc.currentScene = targetScene;
+  });
+}
+
+function updateNPCPositions() {
+  const scene = SCENES[gameState.currentScene];
+  const npcsInScene = Object.entries(CHARACTERS).filter(([id, npc]) => npc.currentScene === gameState.currentScene);
+  
+  npcsInScene.forEach(([id, npc], index) => {
+    // Positionner les PNJ dans la scène
+    const spacing = 1 / (npcsInScene.length + 1);
+    npc.x = canvas.width * (spacing * (index + 1));
+    npc.y = canvas.height * 0.5;
+  });
+}
+
+// --- 7. CHANGEMENT DE SCÈNE ---
+function changeScene(sceneId) {
+  if (gameState.transitioning) return;
+  gameState.transitioning = true;
+  
+  const overlay = document.getElementById('transition-overlay');
+  overlay.classList.add('active');
+  audio.playSfx('door');
+  
+  setTimeout(() => {
+    gameState.currentScene = sceneId;
+    const scene = SCENES[sceneId];
+    document.getElementById('location-name').textContent = scene.name;
+    
+    // Repositionner le joueur
+    player.x = canvas.width / 2;
+    player.y = canvas.height * 0.75;
+    
+    // Nettoyer les nuages et recréer ceux liés à la scène
+    clouds.clear();
+    
+    updateNPCPositions();
+    updateMinimap();
+    
+    setTimeout(() => {
+      overlay.classList.remove('active');
+      gameState.transitioning = false;
+    }, 500);
+  }, 500);
+}
+
+// --- 8. MINI-CARTE ---
+function updateMinimap() {
+  minimapCtx.fillStyle = '#0a0808';
+  minimapCtx.fillRect(0, 0, 100, 100);
+  
+  // Dessiner les lieux
+  const positions = {
+    street: { x: 50, y: 50 },
+    cafe: { x: 20, y: 50 },
+    emma_apt: { x: 50, y: 20 },
+    thomas_office: { x: 80, y: 50 },
+    park: { x: 50, y: 80 }
+  };
+  
+  // Dessiner les connexions
+  minimapCtx.strokeStyle = '#4a3828';
+  minimapCtx.lineWidth = 1;
+  Object.entries(SCENES).forEach(([id, scene]) => {
+    scene.exits.forEach(exit => {
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(positions[id].x, positions[id].y);
+      minimapCtx.lineTo(positions[exit.target].x, positions[exit.target].y);
+      minimapCtx.stroke();
+    });
+  });
+  
+  // Dessiner les lieux
+  Object.entries(positions).forEach(([id, pos]) => {
+    minimapCtx.fillStyle = id === gameState.currentScene ? '#d4a574' : SCENES[id].color;
+    minimapCtx.fillRect(pos.x - 6, pos.y - 6, 12, 12);
+    minimapCtx.strokeStyle = '#000';
+    minimapCtx.lineWidth = 1;
+    minimapCtx.strokeRect(pos.x - 6, pos.y - 6, 12, 12);
+  });
+  
+  // Position du joueur (clignotant)
+  if (Math.floor(Date.now() / 500) % 2 === 0) {
+    minimapCtx.fillStyle = '#ff4a4a';
+    const pos = positions[gameState.currentScene];
+    minimapCtx.fillRect(pos.x - 2, pos.y - 2, 4, 4);
+  }
+}
+
+// --- 9. GESTION DE L'INTRO ---
+function startGame() {
+  audio.init();
+  document.getElementById('title-screen').classList.add('hidden');
+  setTimeout(() => showIntro(), 1000);
+}
+
+function showIntro() {
+  gameState.introActive = true;
+  document.getElementById('intro-overlay').classList.add('active');
+  
+  const text = "Les humains mentent rarement sans raison.\n\nVotre rôle n'est pas de juger, mais de comprendre.\n\nAffaire : Le Café à 19h.\nQuartier : Une petite ville, un mardi pluvieux.\n\nExplorez. Observez. Écoutez.\n\nAppuyez sur [A] pour commencer.";
+  
+  typeWriter(text, 'typewriter-text', () => {});
+}
+
+function skipIntro() {
+  if (!gameState.introActive) return;
+  gameState.introActive = false;
+  gameState.gameStarted = true;
+  
+  document.getElementById('intro-overlay').classList.remove('active');
+  document.getElementById('location-bar').classList.add('visible');
+  document.getElementById('status-panel').classList.add('visible');
+  document.getElementById('mode-indicator').classList.add('visible');
+  document.getElementById('notebook-btn').classList.add('visible');
+  document.getElementById('minimap').classList.add('visible');
+  
+  updateNPCPositions();
+  updateMinimap();
+  
+  if (!window.gameLoopRunning) {
+    window.gameLoopRunning = true;
+    setInterval(updateGameTime, 1000);
+    setInterval(updateMinimap, 1000);
+    loop();
+  }
+}
+
+function typeWriter(text, elementId, callback) {
+  const el = document.getElementById(elementId);
+  el.innerHTML = '';
+  let i = 0;
+  function type() {
+    if (i < text.length) {
+      if (text.charAt(i) === '\n') el.innerHTML += '<br>';
+      else el.innerHTML += text.charAt(i);
+      i++;
+      setTimeout(type, 30);
+    } else if (callback) callback();
+  }
+  type();
+}
+
+// --- 10. DIALOGUE ---
+function startDialogue(npcId) {
+  if (gameState.introActive) { skipIntro(); return; }
+  gameState.dialogueActive = true;
+  gameState.currentNPC = npcId;
+  document.getElementById('dialogue-box').classList.add('active');
+  document.getElementById('status-name').textContent = CHARACTERS[npcId].name;
+  updateMeters();
+  renderDialogue();
+}
+
+function closeDialogue() {
+  gameState.dialogueActive = false;
+  document.getElementById('dialogue-box').classList.remove('active');
+}
+
+function renderDialogue() {
+  const npc = CHARACTERS[gameState.currentNPC];
+  const textEl = document.getElementById('dialogue-text');
+  const choicesEl = document.getElementById('choices');
+  document.getElementById('npc-name').textContent = npc.name;
+
+  let text = "";
+  if (gameState.currentNPC === 'thomas') {
+    if (npc.hiddenShadow.revealed) text = npc.dialogues.shadow_revealed;
+    else if (npc.emotion.current === 'shame') text = npc.dialogues.shame;
+    else text = npc.dialogues.neutral;
+  } else if (gameState.currentNPC === 'emma') {
+    text = npc.hiddenShadow.revealed ? npc.dialogues.relief : npc.dialogues.neutral;
+  } else if (gameState.currentNPC === 'nora') {
+    text = npc.emotion.current === 'anger' ? npc.dialogues.anger : npc.dialogues.neutral;
+  } else if (gameState.currentNPC === 'passerby') {
+    text = npc.dialogues.neutral;
+  }
+
+  const effects = npc.emotion.current === 'shame' ? { maxWords: 6 } : { maxWords: 20 };
+  const words = text.split(' ');
+  if (words.length > effects.maxWords) text = words.slice(0, effects.maxWords).join(' ') + "...";
+  textEl.textContent = text;
+
+  choicesEl.innerHTML = '';
+  if (gameState.currentNPC === 'thomas') {
+    if (!npc.hiddenShadow.revealed) {
+      addChoice('🧠 LOGIQUE', 'tag-logic', "Votre alibi ne tient pas.", 'logic');
+      addChoice('🔍 OBSERVATION', 'tag-shadow', "Vous avez les yeux cernés. Vous ne dormez pas ?", 'logic_insomnia');
+    } else {
+      addChoice('🤝 EMPATHIE', 'tag-empathy', "Ce n'est pas pathétique.", 'empathy_support');
+      addChoice('✅ PARTIR', 'tag-logic', "Je vous laisse.", 'leave');
+    }
+  } else if (gameState.currentNPC === 'emma') {
+    if (!npc.hiddenShadow.revealed) {
+      addChoice('🧠 LOGIQUE', 'tag-logic', "Pourquoi cette tasse ?", 'logic');
+      addChoice('🤝 EMPATHIE', 'tag-shadow', "Il y a une araignée, n'est-ce pas ?", 'empathy_spider');
+    } else {
+      addChoice('✅ PARTIR', 'tag-logic', "Je comprends.", 'leave');
+    }
+  } else if (gameState.currentNPC === 'nora') {
+    if (notebook.hypotheses['hyp-nora']) {
+      addChoice('🔍 CONFRONTATION', 'tag-shadow', "Je sais pour tes dettes.", 'logic_debt');
+    }
+    addChoice('🤝 EMPATHIE', 'tag-empathy', "Je suis là pour écouter.", 'empathy');
+    addChoice('✅ PARTIR', 'tag-logic', "Je reviendrai.", 'leave');
+  } else if (gameState.currentNPC === 'passerby') {
+    addChoice('✅ PARTIR', 'tag-logic', "Désolé de vous avoir dérangé.", 'leave');
+  }
+}
+
+function addChoice(icon, tagClass, text, actionId) {
+  const btn = document.createElement('button');
+  btn.className = 'choice-btn' + (tagClass === 'tag-shadow' ? ' unlocked' : '');
+  btn.innerHTML = `<span class="tag ${tagClass}">${icon}</span> ${text}`;
+  btn.onclick = () => handleChoice(actionId);
+  document.getElementById('choices').appendChild(btn);
+}
+
+function handleChoice(actionId) {
+  const npc = CHARACTERS[gameState.currentNPC];
+  let flashText = "", flashClass = "flash-success";
+
+  if (actionId === 'logic') {
+    npc.emotion.current = 'anger'; npc.emotion.intensity = 70;
+    npc.tension += 30; npc.trust -= 10;
+    flashText = "IL SE BRAQUE"; flashClass = "flash-fail";
+  } 
+  else if (actionId === 'logic_insomnia' && !npc.hiddenShadow.revealed) {
+    npc.hiddenShadow.revealed = true;
+    npc.emotion.current = npc.hiddenShadow.effect.emotion;
+    npc.emotion.intensity = npc.hiddenShadow.effect.intensity;
+    npc.trust += npc.hiddenShadow.effect.trust;
+    npc.tension += npc.hiddenShadow.effect.tension;
+    flashText = "ZONE D'OMBRE RÉVÉLÉE";
+    flashClass = "flash-shadow";
+    audio.playSfx('shadow');
+  }
+  else if (actionId === 'empathy_spider' && !CHARACTERS.emma.hiddenShadow.revealed) {
+    CHARACTERS.emma.hiddenShadow.revealed = true;
+    CHARACTERS.emma.emotion.current = 'relief';
+    CHARACTERS.emma.trust += 15; CHARACTERS.emma.tension -= 20;
+    flashText = "ZONE D'OMBRE RÉVÉLÉE";
+    flashClass = "flash-shadow";
+    audio.playSfx('shadow');
+  }
+  else if (actionId === 'logic_debt') {
+    CHARACTERS.nora.emotion.current = 'anger';
+    CHARACTERS.nora.emotion.intensity = 80;
+    CHARACTERS.nora.tension += 40; CHARACTERS.nora.trust -= 10;
+    flashText = "ELLE SE FERME"; flashClass = "flash-fail";
+  }
+  else if (actionId === 'empathy_support' || actionId === 'empathy') {
+    npc.trust += 10; npc.tension -= 10;
+    flashText = "CONFIANCE RENFORCÉE";
+  }
+  else if (actionId === 'leave') {
+    closeDialogue(); return;
+  }
+
+  showFlash(flashText, flashClass);
+  updateMeters();
+  setTimeout(renderDialogue, 1200);
+}
+
+function showFlash(text, className) {
+  const el = document.getElementById('feedback-flash');
+  el.textContent = text;
+  el.style.borderColor = className === 'flash-shadow' ? '#d4a574' : (className === 'flash-fail' ? '#ff4a4a' : '#4aff4a');
+  el.style.color = el.style.borderColor;
+  el.style.opacity = 1;
+  setTimeout(() => { el.style.opacity = 0; }, 2500);
+}
+
+function updateMeters() {
+  const npc = CHARACTERS[gameState.currentNPC];
+  document.getElementById('trust-bar').style.width = npc.trust + '%';
+  document.getElementById('tension-bar').style.width = npc.tension + '%';
+}
+
+// --- 11. RENDU GRAPHIQUE ---
+function draw() {
+  if (!gameState.gameStarted) return;
+  
+  const W = canvas.width;
+  const H = canvas.height;
+  const scene = SCENES[gameState.currentScene];
+  
+  // Fond spécifique à la scène
+  ctx.fillStyle = scene.bgColor;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = scene.floorColor;
+  ctx.fillRect(0, H * 0.3, W, H * 0.7);
+  
+  // Lignes de sol
+  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  for (let i = 0; i < W; i += 40) ctx.fillRect(i, H * 0.3, 2, H * 0.7);
+  
+  // Décor spécifique à la scène
+  drawSceneDecor(scene, W, H);
+  
+  // Sorties (portes)
+  scene.exits.forEach(exit => {
+    const ex = exit.x * W;
+    const ey = exit.y * H;
+    
+    // Porte
+    ctx.fillStyle = '#8a5a3a';
+    ctx.fillRect(ex - 15, ey - 20, 30, 40);
+    ctx.fillStyle = '#4a2e18';
+    ctx.fillRect(ex - 15, ey - 20, 30, 3);
+    ctx.fillRect(ex - 15, ey + 17, 30, 3);
+    
+    // Label
+    ctx.fillStyle = 'rgba(212, 165, 116, 0.9)';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(exit.label, ex, ey - 25);
+  });
+  
+  // Objets de la scène
+  scene.objects.forEach(obj => {
+    const ox = obj.x * W;
+    const oy = obj.y * H;
+    ctx.font = '20px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(obj.icon, ox, oy);
+  });
+  
+  // Mode observateur
+  if (gameState.observerMode) {
+    ctx.fillStyle = 'rgba(60, 80, 120, 0.15)';
+    ctx.fillRect(0, 0, W, H);
+    
+    // Objets cachés
+    scene.hiddenObjects.forEach(obj => {
+      if (notebook.indices[obj.evidenceId]) return;
+      const ox = obj.x * W;
+      const oy = obj.y * H;
+      const pulse = Math.sin(Date.now() / 300 + obj.x * 10) * 0.3 + 0.7;
+      ctx.fillStyle = `rgba(255, 215, 100, ${0.5 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(ox, oy, obj.radius, 0, Math.PI * 2);
+      ctx.fill();
+      
+      const dist = Math.hypot(player.x - ox, player.y - oy);
+      if (dist < obj.radius * 3) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(obj.hint, ox, oy - obj.radius - 5);
+      }
+    });
+    
+    // Étiquettes d'émotion sur les PNJ
+    Object.values(CHARACTERS).forEach(npc => {
+      if (npc.currentScene !== gameState.currentScene) return;
+      const emoLabel = npc.emotion.current === 'shame' ? 'HONTE' : npc.emotion.current === 'anger' ? 'COLÈRE' : 'NEUTRE';
+      const color = npc.emotion.current === 'shame' ? '#9370DB' : (npc.emotion.current === 'anger' ? '#d44040' : '#fff');
+      ctx.fillStyle = color; ctx.font = '10px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(`${npc.name} : ${emoLabel}`, npc.x, npc.y - 50);
+    });
+  }
+
+  // PNJ
+  Object.values(CHARACTERS).forEach(npc => {
+    if (npc.currentScene !== gameState.currentScene) return;
+    drawCharacter(npc.x, npc.y, npc.color, npc.name, npc.emotion.current);
+  });
+
+  // Joueur
+  drawCharacter(player.x, player.y, '#4a6a8a', '', 'neutral');
+
+  clouds.update();
+  clouds.render(ctx);
+}
+
+function drawSceneDecor(scene, W, H) {
+  if (scene.id === 'street') {
+    // Lampadaires
+    for (let i = 0; i < 3; i++) {
+      const lx = W * (0.2 + i * 0.3);
+      ctx.fillStyle = '#3a3a3a';
+      ctx.fillRect(lx - 2, H * 0.2, 4, H * 0.3);
+      ctx.fillStyle = '#ffd890';
+      ctx.beginPath();
+      ctx.arc(lx, H * 0.2, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Bâtiments en arrière-plan
+    ctx.fillStyle = '#2a2a3a';
+    ctx.fillRect(0, 0, W, H * 0.3);
+  } else if (scene.id === 'cafe') {
+    // Table
+    const tx = W * 0.4, ty = H * 0.45, tw = W * 0.2, th = H * 0.12;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(tx + 4, ty + th, tw, 4);
+    ctx.fillStyle = '#7a5230';
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.fillStyle = '#4a2e18';
+    ctx.fillRect(tx, ty + th - 4, tw, 4);
+    // Fenêtre
+    ctx.fillStyle = '#c0d8e8';
+    ctx.fillRect(W * 0.35, H * 0.05, W * 0.3, H * 0.2);
+    ctx.fillStyle = '#4a2e18';
+    ctx.fillRect(W * 0.5 - 2, H * 0.05, 4, H * 0.2);
+  } else if (scene.id === 'emma_apt') {
+    // Lit
+    ctx.fillStyle = '#5a4a6a';
+    ctx.fillRect(W * 0.2, H * 0.4, W * 0.2, H * 0.15);
+    ctx.fillStyle = '#e8d8c0';
+    ctx.fillRect(W * 0.22, H * 0.42, W * 0.16, H * 0.05);
+    // Cadre photo
+    ctx.fillStyle = '#6a4a28';
+    ctx.fillRect(W * 0.65, H * 0.25, W * 0.1, H * 0.1);
+  } else if (scene.id === 'thomas_office') {
+    // Bureau
+    ctx.fillStyle = '#5a4a3a';
+    ctx.fillRect(W * 0.35, H * 0.4, W * 0.3, H * 0.1);
+    // Calendrier
+    ctx.fillStyle = '#e8d8c0';
+    ctx.fillRect(W * 0.75, H * 0.25, W * 0.1, H * 0.12);
+    ctx.fillStyle = '#d44040';
+    ctx.fillRect(W * 0.77, H * 0.3, W * 0.06, H * 0.02);
+  } else if (scene.id === 'park') {
+    // Arbres
+    for (let i = 0; i < 4; i++) {
+      const tx = W * (0.15 + i * 0.25);
+      ctx.fillStyle = '#3a2818';
+      ctx.fillRect(tx - 3, H * 0.3, 6, H * 0.2);
+      ctx.fillStyle = '#2a5a2a';
+      ctx.beginPath();
+      ctx.arc(tx, H * 0.3, 20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Banc
+    ctx.fillStyle = '#6a4a28';
+    ctx.fillRect(W * 0.45, H * 0.55, W * 0.1, H * 0.04);
+  }
+}
+
+function drawCharacter(x, y, color, name, emotion) {
+  const breath = Math.sin(Date.now() / 500) * 1;
+  const s = 2.5 * (Math.min(canvas.width, canvas.height) / 400);
+  
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(x - 8*s, y + 12*s, 16*s, 3*s);
+  
+  let bodyY = y + breath;
+  if (emotion === 'shame') bodyY += 2*s;
+  
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 6*s, bodyY, 12*s, 12*s);
+  ctx.fillStyle = '#e8c8a0';
+  ctx.fillRect(x - 5*s, bodyY - 10*s, 10*s, 10*s);
+  ctx.fillStyle = '#4a3020';
+  ctx.fillRect(x - 6*s, bodyY - 11*s, 12*s, 4*s);
+  
+  ctx.fillStyle = '#2a1810';
+  if (emotion === 'shame') {
+    ctx.fillRect(x - 3*s, bodyY - 4*s, 2*s, 1*s);
+    ctx.fillRect(x + 2*s, bodyY - 4*s, 2*s, 1*s);
+  } else {
+    ctx.fillRect(x - 3*s, bodyY - 5*s, 2*s, 2*s);
+    ctx.fillRect(x + 2*s, bodyY - 5*s, 2*s, 2*s);
+  }
+  
+  if (name) {
+    ctx.fillStyle = 'rgba(212, 165, 116, 0.8)';
+    ctx.font = `${10 * s}px monospace`; ctx.textAlign = 'center';
+    ctx.fillText(name, x, y - 14*s);
+  }
+}
+
+// --- 12. CONTRÔLES ---
+document.getElementById('start-btn')?.addEventListener('click', startGame);
+
+document.getElementById('btn-a').addEventListener('click', () => {
+  if (gameState.introActive) { skipIntro(); return; }
+  if (gameState.transitioning) return;
+  audio.init();
+  
+  if (gameState.dialogueActive) {
+    const firstChoice = document.querySelector('.choice-btn');
+    if (firstChoice) firstChoice.click();
+  } else {
+    // Vérifier les sorties
+    const scene = SCENES[gameState.currentScene];
+    for (const exit of scene.exits) {
+      const ex = exit.x * canvas.width;
+      const ey = exit.y * canvas.height;
+      if (Math.hypot(player.x - ex, player.y - ey) < 40) {
+        changeScene(exit.target);
+        return;
+      }
+    }
+    
+    // Vérifier les objets cachés (mode observateur)
+    if (gameState.observerMode) {
+      for (const obj of scene.hiddenObjects) {
+        if (notebook.indices[obj.evidenceId]) continue;
+        const ox = obj.x * canvas.width;
+        const oy = obj.y * canvas.height;
+        if (Math.hypot(player.x - ox, player.y - oy) < obj.radius * 2) {
+          notebook.indices[obj.evidenceId] = true;
+          document.getElementById(`idx-${obj.evidenceId}`).style.display = 'block';
+          document.getElementById(`idx-${obj.evidenceId}`).classList.add('newly-found');
+          showFlash("NOUVEL INDICE DÉCOUVERT", "flash-success");
+          audio.playSfx('unlock');
+          return;
+        }
+      }
+    }
+    
+    // Vérifier les PNJ
+    let closest = null, minDist = Infinity;
+    Object.entries(CHARACTERS).forEach(([id, npc]) => {
+      if (npc.currentScene !== gameState.currentScene) return;
+      const dist = Math.hypot(player.x - npc.x, player.y - npc.y);
+      if (dist < 80 && dist < minDist) { minDist = dist; closest = id; }
+    });
+    if (closest) { audio.playSfx('click'); startDialogue(closest); }
+  }
+});
+
+document.getElementById('btn-b').addEventListener('click', () => {
+  if (gameState.introActive) { skipIntro(); return; }
+  if (gameState.transitioning) return;
+  audio.init();
+  if (gameState.dialogueActive) {
+    closeDialogue();
+  } else {
+    gameState.observerMode = !gameState.observerMode;
+    const ind = document.getElementById('mode-indicator');
+    ind.textContent = gameState.observerMode ? 'OBSERVATEUR' : 'NORMAL';
+    ind.classList.toggle('observer-mode', gameState.observerMode);
+    audio.playSfx('click');
+  }
+});
+
+document.getElementById('notebook-btn').addEventListener('click', () => {
+  if (gameState.introActive) return;
+  audio.init();
+  gameState.notebookOpen = !gameState.notebookOpen;
+  document.getElementById('notebook-overlay').classList.toggle('active', gameState.notebookOpen);
+  if (gameState.notebookOpen) { audio.playSfx('click'); closeDialogue(); }
+});
+
+document.getElementById('nb-close').addEventListener('click', () => {
+  gameState.notebookOpen = false;
+  document.getElementById('notebook-overlay').classList.remove('active');
+  audio.playSfx('click');
+});
+
+document.querySelectorAll('.nb-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.nb-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.nb-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
+    audio.playSfx('click');
+  });
+});
+
+// --- 13. DÉPLACEMENT & INTERACTION HINTS ---
+function update() {
+  if (!gameState.gameStarted || gameState.introActive || gameState.dialogueActive || gameState.notebookOpen || gameState.transitioning) return;
+  
+  const speed = gameState.observerMode ? 1.5 : 3;
+  const scale = Math.min(canvas.width, canvas.height) / 400;
+  
+  let dx = 0, dy = 0;
+  if (keys['z'] || keys['arrowup']) dy -= speed * scale;
+  if (keys['s'] || keys['arrowdown']) dy += speed * scale;
+  if (keys['q'] || keys['arrowleft']) dx -= speed * scale;
+  if (keys['d'] || keys['arrowright']) dx += speed * scale;
+  
+  player.x = Math.max(30, Math.min(canvas.width - 30, player.x + dx));
+  player.y = Math.max(canvas.height * 0.35, Math.min(canvas.height - 150, player.y + dy));
+  
+  // Hint d'interaction
+  const hint = document.getElementById('interaction-hint');
+  let hintText = '';
+  const scene = SCENES[gameState.currentScene];
+  
+  // Sorties
+  for (const exit of scene.exits) {
+    const ex = exit.x * canvas.width;
+    const ey = exit.y * canvas.height;
+    if (Math.hypot(player.x - ex, player.y - ey) < 40) {
+      hintText = 'ENTRER : ' + exit.label;
+      break;
+    }
+  }
+  
+  // PNJ
+  if (!hintText) {
+    Object.entries(CHARACTERS).forEach(([id, npc]) => {
+      if (npc.currentScene !== gameState.currentScene) return;
+      const dist = Math.hypot(player.x - npc.x, player.y - npc.y);
+      if (dist < 80) hintText = 'PARLER À ' + npc.name;
+    });
+  }
+  
+  // Objets cachés
+  if (!hintText && gameState.observerMode) {
+    for (const obj of scene.hiddenObjects) {
+      if (notebook.indices[obj.evidenceId]) continue;
+      const ox = obj.x * canvas.width;
+      const oy = obj.y * canvas.height;
+      if (Math.hypot(player.x - ox, player.y - oy) < obj.radius * 2) {
+        hintText = 'EXAMINER';
+        break;
+      }
+    }
+  }
+  
+  if (hintText) {
+    hint.textContent = hintText;
+    hint.classList.add('visible');
+  } else {
+    hint.classList.remove('visible');
+  }
+}
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === 'a' || e.key === 'Enter') {
+    if (gameState.introActive) skipIntro();
+    else document.getElementById('btn-a').click();
+  }
+  if (e.key === ' ') { e.preventDefault(); document.getElementById('btn-b').click(); }
+  if (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'n') {
+    document.getElementById('notebook-btn').click();
+  }
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
